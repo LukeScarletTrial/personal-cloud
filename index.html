@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Personal Cloud OS</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <style>
+        .liquid-glass {
+            background: rgba(15, 15, 15, 0.28); 
+            backdrop-filter: blur(40px) saturate(250%) contrast(110%);
+            -webkit-backdrop-filter: blur(40px) saturate(250%) contrast(110%);
+            border: 1px solid rgba(255, 255, 255, 0.18);
+        }
+        .squircle { border-radius: 28px; }
+        body { 
+            background: url('http://4kwallpapers.com/images/walls/thumbs_3t/4037.jpg') no-repeat center center fixed;
+            background-size: cover; height: 100vh; overflow: hidden; display: flex; flex-direction: column; align-items: center;
+        }
+        .glass-text { color: white; font-weight: 800; text-shadow: 0 2px 10px rgba(0,0,0,0.6); }
+        .icon-bubble {
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            border-radius: 18px;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .icon-bubble:hover { transform: translateY(-5px); background: rgba(255, 255, 255, 0.2); }
+        .partition-item.active { background: rgba(255,255,255,0.15); border-left: 4px solid #fff; color: white !important; }
+        #grid::-webkit-scrollbar { width: 0; }
+    </style>
+</head>
+<body class="pt-6">
+
+    <div id="finder" class="liquid-glass w-[94%] max-w-5xl h-[80vh] squircle flex overflow-hidden shadow-2xl">
+        <aside class="w-52 bg-black/40 border-r border-white/10 p-6 flex flex-col shrink-0">
+            <div class="flex gap-2 mb-8">
+                <div class="w-3 h-3 rounded-full bg-[#ff5f57]"></div>
+                <div class="w-3 h-3 rounded-full bg-[#febc2e]"></div>
+                <div class="w-3 h-3 rounded-full bg-[#28c840]"></div>
+            </div>
+            <h2 class="text-[9px] font-black text-white/30 tracking-[0.25em] mb-4 uppercase italic">Cloud Units</h2>
+            <div id="folderList" class="space-y-1 overflow-y-auto flex-1"></div>
+            <button onclick="document.getElementById('partModal').classList.remove('hidden')" class="mt-4 bg-white/10 hover:bg-white hover:text-black text-white text-[9px] font-black p-3 rounded-xl transition uppercase tracking-widest">+ ADD UNIT</button>
+        </aside>
+
+        <main class="flex-1 flex flex-col overflow-hidden">
+            <div id="grid" class="p-10 grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-8 overflow-y-auto flex-1 content-start"></div>
+
+            <footer class="h-16 flex items-center px-10 border-t border-white/10 justify-between bg-black/30">
+                <div class="flex items-center gap-4">
+                    <h1 id="pathLabel" class="glass-text text-lg italic tracking-tighter uppercase">Personal Cloud</h1>
+                    <p id="itemCount" class="text-[9px] text-white/40 font-bold uppercase ml-4">0 Objects</p>
+                </div>
+                <label class="cursor-pointer bg-white text-black px-8 py-2 rounded-xl text-[9px] font-black hover:scale-105 transition shadow-2xl uppercase">
+                    Upload <input type="file" id="fileInput" class="hidden">
+                </label>
+            </footer>
+        </main>
+    </div>
+
+    <div class="mt-8 liquid-glass px-6 py-3 rounded-[35px] flex gap-6 items-center">
+        <div onclick="switchPartition('')" class="icon-bubble w-11 h-11 flex items-center justify-center cursor-pointer"><i data-lucide="home" class="text-white w-5 h-5"></i></div>
+        <div class="w-[1px] h-6 bg-white/10"></div>
+        <div onclick="openPowerend()" class="icon-bubble w-11 h-11 flex items-center justify-center cursor-pointer"><i data-lucide="presentation" class="text-orange-400 w-5 h-5"></i></div>
+        <div onclick="openNotes()" class="icon-bubble w-11 h-11 flex items-center justify-center cursor-pointer"><i data-lucide="file-text" class="text-yellow-300 w-5 h-5"></i></div>
+    </div>
+
+    <div id="appOverlay" class="hidden fixed inset-0 z-[150] bg-black/95 backdrop-blur-3xl flex items-center justify-center p-16">
+        <div class="liquid-glass w-full h-full squircle flex flex-col overflow-hidden">
+            <div class="h-14 border-b border-white/10 flex items-center px-10 justify-between bg-white/5">
+                <span id="appTitle" class="text-white text-[10px] font-black tracking-widest uppercase italic opacity-50">Preview</span>
+                <div class="flex gap-4">
+                    <button id="appSaveBtn" class="bg-white text-black text-[9px] font-black px-6 py-2 rounded-xl uppercase">Save Changes</button>
+                    <button onclick="closeApp()" class="w-8 h-8 rounded-full hover:bg-red-500/50 flex items-center justify-center text-white">✕</button>
+                </div>
+            </div>
+            <div id="appContent" class="flex-1 flex overflow-hidden items-center justify-center text-white p-10"></div>
+        </div>
+    </div>
+
+    <div id="partModal" class="hidden fixed inset-0 z-[200] bg-black/60 backdrop-blur-xl flex items-center justify-center">
+        <div class="liquid-glass w-80 p-8 squircle text-white flex flex-col gap-5 border border-white/20">
+            <h3 class="text-sm font-black italic uppercase">New Cloud Unit</h3>
+            <input id="newPartName" type="text" placeholder="Unit Name" class="bg-white/5 border border-white/10 p-3 rounded-xl text-white outline-none text-xs">
+            <button onclick="createPartition()" class="bg-white text-black text-[10px] font-black p-3 rounded-xl uppercase">Initialize</button>
+            <button onclick="document.getElementById('partModal').classList.add('hidden')" class="text-[9px] opacity-40 uppercase">Abort</button>
+        </div>
+    </div>
+
+    <script>
+        const SUPABASE_URL = 'https://ewyivzuurtkpidrshrje.supabase.co';
+        const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImV3eWl2enV1cnRrcGlkcnNocmplIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njk5NzU2ODcsImV4cCI6MjA4NTU1MTY4N30.p65gGhix5tkojgE3ljxceKD0PUbdVfh0e7ik_Xf0ybU';
+        const client = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+        const BUCKET = 'my-files';
+
+        let currentPartition = '';
+
+        async function loadPartitions() {
+            const { data } = await client.storage.from(BUCKET).list('');
+            const list = document.getElementById('folderList');
+            list.innerHTML = `<div onclick="switchPartition('')" class="partition-item p-3 rounded-xl text-white font-bold cursor-pointer text-[11px] hover:bg-white/10 transition mb-2 ${currentPartition === '' ? 'active' : ''}">ROOT_DRIVE</div>`;
+            data.filter(f => !f.name.includes('.')).forEach(p => {
+                list.innerHTML += `<div onclick="switchPartition('${p.name}')" class="partition-item p-3 rounded-xl text-white/40 hover:text-white cursor-pointer text-[11px] font-bold uppercase transition ${currentPartition === p.name ? 'active' : ''}">${p.name}</div>`;
+            });
+            lucide.createIcons();
+        }
+
+        async function loadFiles() {
+            const grid = document.getElementById('grid');
+            grid.innerHTML = '<div class="text-white/10 text-[10px] font-black uppercase tracking-[0.5em] p-10">Updating_Display...</div>';
+            const { data } = await client.storage.from(BUCKET).list(currentPartition);
+            grid.innerHTML = '';
+            const filtered = data.filter(f => !f.name.startsWith('.'));
+            document.getElementById('itemCount').innerText = `${filtered.length} Objects`;
+            
+            filtered.forEach(file => {
+                const ext = file.name.split('.').pop().toLowerCase();
+                const div = document.createElement('div');
+                div.className = "flex flex-col items-center gap-3 group cursor-pointer animate-in zoom-in duration-300";
+                div.innerHTML = `
+                    <div onclick="routeFile('${file.name}', '${ext}')" class="icon-bubble w-16 h-16 flex items-center justify-center shadow-xl">
+                        <i data-lucide="${getIcon(ext)}" class="w-6 h-6 text-white"></i>
+                    </div>
+                    <span class="glass-text text-[9px] uppercase truncate w-20 text-center">${file.name}</span>
+                `;
+                grid.appendChild(div);
+            });
+            lucide.createIcons();
+        }
+
+        // --- IMPROVED ROUTING ---
+        function routeFile(name, ext) {
+            if (['png', 'jpg', 'jpeg', 'webp'].includes(ext)) {
+                openMagicDisplay(name);
+            } else if (ext === 'txt') {
+                openFilePreview(name, 'txt');
+            } else if (ext === 'pptx') {
+                openPresentationView(name);
+            } else {
+                downloadFile(name);
+            }
+        }
+
+        async function openPresentationView(name) {
+            document.getElementById('appTitle').innerText = "Powerend Presentation Viewer";
+            document.getElementById('appSaveBtn').classList.add('hidden');
+            document.getElementById('appContent').innerHTML = `
+                <div class="text-center flex flex-col items-center gap-8">
+                    <div class="w-32 h-32 bg-orange-500/20 rounded-3xl flex items-center justify-center border border-orange-500/40 shadow-2xl">
+                        <i data-lucide="presentation" class="w-16 h-16 text-orange-400"></i>
+                    </div>
+                    <div>
+                        <h2 class="text-3xl font-black italic uppercase glass-text">${name}</h2>
+                        <p class="text-white/40 text-xs tracking-widest mt-2">POWERPOINT PRESENTATION READY</p>
+                    </div>
+                    <button onclick="downloadFile('${name}')" class="bg-white text-black px-10 py-4 rounded-2xl font-black text-xs uppercase tracking-widest hover:scale-105 transition shadow-2xl">Download & Launch Deck</button>
+                </div>
+            `;
+            lucide.createIcons();
+            document.getElementById('appOverlay').classList.remove('hidden');
+        }
+
+        async function openMagicDisplay(name) {
+            const path = currentPartition ? `${currentPartition}/${name}` : name;
+            const { data } = await client.storage.from(BUCKET).getPublicUrl(path);
+            document.getElementById('appTitle').innerText = "Magic Display";
+            document.getElementById('appSaveBtn').classList.add('hidden');
+            document.getElementById('appContent').innerHTML = `<img src="${data.publicUrl}" class="max-w-full max-h-full object-contain rounded-xl shadow-2xl">`;
+            document.getElementById('appOverlay').classList.remove('hidden');
+        }
+
+        async function downloadFile(name) {
+            const path = currentPartition ? `${currentPartition}/${name}` : name;
+            const { data } = await client.storage.from(BUCKET).download(path);
+            const blob = URL.createObjectURL(data);
+            const a = document.createElement('a');
+            a.href = blob; a.download = name; a.click();
+        }
+
+        function getIcon(ext) {
+            if(['png','jpg','jpeg'].includes(ext)) return 'image';
+            if(ext === 'pptx') return 'presentation';
+            return 'file-text';
+        }
+
+        function openNotes(text = "") {
+            document.getElementById('appTitle').innerText = "Notes- Editor";
+            document.getElementById('appSaveBtn').classList.remove('hidden');
+            document.getElementById('appContent').innerHTML = `
+                <textarea id="ni" class="flex-1 h-full p-12 bg-transparent border-r border-white/5 text-lg outline-none text-white">${text}</textarea>
+                <div id="no" class="flex-1 h-full p-12 overflow-auto prose prose-invert max-w-none"></div>`;
+            const i = document.getElementById('ni'), o = document.getElementById('no');
+            i.oninput = () => o.innerHTML = marked.parse(i.value);
+            o.innerHTML = marked.parse(text);
+            document.getElementById('appSaveBtn').onclick = () => {
+                const name = prompt("Filename:", "note.txt");
+                if(name) commit(name, i.value);
+            };
+            document.getElementById('appOverlay').classList.remove('hidden');
+        }
+
+        function openPowerend() {
+            document.getElementById('appTitle').innerText = "Powerend Designer";
+            document.getElementById('appSaveBtn').classList.remove('hidden');
+            document.getElementById('appContent').innerHTML = `
+                <div class="p-12 flex flex-col gap-6 w-full max-w-2xl">
+                    <input id="pt" type="text" placeholder="SLIDE HEADER" class="text-4xl font-black bg-transparent border-none outline-none italic text-white">
+                    <textarea id="pb" class="h-64 bg-transparent border-none outline-none text-xl resize-none text-white/80" placeholder="Start your presentation..."></textarea>
+                </div>`;
+            document.getElementById('appSaveBtn').onclick = async () => {
+                const pptx = new PptxGenJS();
+                const slide = pptx.addSlide();
+                slide.addText(document.getElementById('pt').value, { x: 0.5, y: 0.5, fontSize: 32, bold: true });
+                slide.addText(document.getElementById('pb').value, { x: 0.5, y: 1.5, fontSize: 16 });
+                const blob = await pptx.write("blob");
+                const name = prompt("Filename:", "deck.pptx");
+                if(name) commit(name, blob);
+            };
+            document.getElementById('appOverlay').classList.remove('hidden');
+        }
+
+        async function createPartition() {
+            const n = document.getElementById('newPartName').value;
+            if(n) { await client.storage.from(BUCKET).upload(`${n}/.init`, new Blob([''])); document.getElementById('partModal').classList.add('hidden'); loadPartitions(); }
+        }
+
+        async function commit(name, data) {
+            const path = currentPartition ? `${currentPartition}/${name}` : name;
+            await client.storage.from(BUCKET).upload(path, data, { upsert: true });
+            closeApp(); loadFiles();
+        }
+
+        async function openFilePreview(name, ext) {
+            const path = currentPartition ? `${currentPartition}/${name}` : name;
+            const { data } = await client.storage.from(BUCKET).getPublicUrl(path);
+            const res = await fetch(data.publicUrl);
+            openNotes(await res.text());
+        }
+
+        function closeApp() { document.getElementById('appOverlay').classList.add('hidden'); }
+        function switchPartition(p) { currentPartition = p; document.getElementById('pathLabel').innerText = p ? p.toUpperCase() : "PERSONAL CLOUD"; loadPartitions(); loadFiles(); }
+
+        document.getElementById('fileInput').onchange = async (e) => {
+            const f = e.target.files[0];
+            const p = currentPartition ? `${currentPartition}/${f.name}` : f.name;
+            await client.storage.from(BUCKET).upload(p, f, { upsert: true });
+            loadFiles();
+        };
+
+        loadPartitions(); loadFiles();
+    </script>
+</body>
+</html>
